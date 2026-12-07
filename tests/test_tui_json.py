@@ -714,7 +714,7 @@ async def _enter_json_and_scroll(pilot: Any, app: SkillLensApp, selector: str) -
     await pilot.press("J")
     await _wait_until(pilot, lambda: view.has_focus, "json view focus")
     await pilot.press("end")
-    await pilot.pause(0.05)
+    await _wait_until(pilot, lambda: view.scroll_offset.y == view.max_scroll_y, "scroll to the end")
     assert view.max_scroll_y > 0, "fixture document must be taller than the pane"
     assert view.scroll_offset.y == view.max_scroll_y
     return view

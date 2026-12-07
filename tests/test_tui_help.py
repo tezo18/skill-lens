@@ -320,12 +320,14 @@ def test_help_body_and_close_are_reachable_at_both_sizes(
             assert close.region.y < size[1]
 
             await pilot.press("end")
-            await pilot.pause()
+            await _until(
+                pilot, lambda: body.scroll_offset.y == body.max_scroll_y, "scroll to the end"
+            )
             assert body.scroll_offset.y > 0
             assert body.scroll_offset.y == body.max_scroll_y
 
             await pilot.press("home")
-            await pilot.pause()
+            await _until(pilot, lambda: body.scroll_offset.y == 0, "scroll to the top")
             assert body.scroll_offset.y == 0
 
             await pilot.press("tab")
@@ -783,10 +785,12 @@ def test_help_body_scroll_keys_and_explicit_close_route(
             await pilot.pause()
             assert body.scroll_offset.y <= paged
             await pilot.press("end")
-            await pilot.pause()
+            await _until(
+                pilot, lambda: body.scroll_offset.y == body.max_scroll_y, "scroll to the end"
+            )
             assert body.scroll_offset.y == body.max_scroll_y
             await pilot.press("home")
-            await pilot.pause()
+            await _until(pilot, lambda: body.scroll_offset.y == 0, "scroll to the top")
             assert body.scroll_offset.y == 0
 
             await pilot.click("#help-close")
@@ -2780,6 +2784,10 @@ def test_help_restores_raw_json_scroll_on_every_screen(
         async with app.run_test(size=(60, 24)) as pilot:
             await _wait_ready(pilot, app)
             origin = await _goto(pilot, app, target)
+            # The screen's report comes from a worker thread; let it land and
+            # redraw before measuring a scroll position it would reset.
+            await _wait_workers_settled(pilot, app)
+            await pilot.pause()
             await pilot.press("J")
             await pilot.pause()
             view = origin.query_one(selector, JsonView)
@@ -2859,6 +2867,10 @@ def test_help_restores_ordinary_detail_scroll_on_supported_screens(
         async with app.run_test(size=(60, 24)) as pilot:
             await _wait_ready(pilot, app)
             origin = await _goto(pilot, app, target)
+            # The screen's report comes from a worker thread; let it land and
+            # redraw before measuring a scroll position it would reset.
+            await _wait_workers_settled(pilot, app)
+            await pilot.pause()
             if focus_details:
                 await pilot.press("enter")
                 await pilot.pause()

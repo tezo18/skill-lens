@@ -1002,7 +1002,9 @@ def test_diff_content_is_reachable_at_both_terminal_sizes(mock_home: Path) -> No
             for _ in range(20):
                 await pilot.press("down")
             await pilot.press("end")
-            await pilot.pause(0.1)
+            await _wait_until(
+                pilot, lambda: body.scroll_offset.y == body.max_scroll_y, "scroll to the end"
+            )
             assert body.scroll_offset.y == body.max_scroll_y
 
             # The marker is the model's last retained line, and it is visible.
@@ -1014,7 +1016,7 @@ def test_diff_content_is_reachable_at_both_terminal_sizes(mock_home: Path) -> No
             await pilot.pause(0.05)
             assert body.scroll_offset.y < body.max_scroll_y
             await pilot.press("home")
-            await pilot.pause(0.05)
+            await _wait_until(pilot, lambda: body.scroll_offset.y == 0, "scroll to the top")
             assert body.scroll_offset.y == 0
             assert "Copies:" in _rendered_text(app)
             await pilot.press("q")
@@ -1085,14 +1087,16 @@ def test_long_metadata_never_hides_the_report_or_the_footer(mock_home: Path) -> 
             # The report is reachable at the end of the scroll.
             assert body.max_scroll_y > 0
             await pilot.press("end")
-            await pilot.pause(0.1)
+            await _wait_until(
+                pilot, lambda: body.scroll_offset.y == body.max_scroll_y, "scroll to the end"
+            )
             assert body.scroll_offset.y == body.max_scroll_y
             last_file = next(copy for copy in report.copies if copy.files).files[-1]
             assert unified_text(last_file).splitlines()[-1] in _rendered_text(app)
 
             # The long metadata itself is reachable by scrolling back up.
             await pilot.press("home")
-            await pilot.pause(0.1)
+            await _wait_until(pilot, lambda: body.scroll_offset.y == 0, "scroll to the top")
             assert body.scroll_offset.y == 0
             title = diff.query_one("#diff-title", Static)
             title_text = str(title.content)

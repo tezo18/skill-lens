@@ -1635,7 +1635,11 @@ def test_home_preview_is_keyboard_focusable_and_scrollable(mock_home: Path) -> N
                 await pilot.pause(0.1)
                 assert "Variant:" in _rendered_text(app)
                 await pilot.press("end")
-                await pilot.pause(0.1)
+                await _wait_until(
+                    pilot,
+                    lambda: preview.scroll_offset.y == preview.max_scroll_y,
+                    "scroll to the end",
+                )
                 assert preview.scroll_offset.y == preview.max_scroll_y
                 assert "Long description sentence." in _rendered_text(app)
             else:
