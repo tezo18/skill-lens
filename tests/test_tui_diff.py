@@ -51,6 +51,7 @@ from skill_lens.tui.why import WhyScreen
 from tests.fixtures.builders import make_skill, write_skill
 from tests.fixtures.oshelpers import make_link, posix_text
 from tests.fixtures.scenarios import build_scenario
+from tests.fixtures.tui_timing import POLL_SECONDS
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -62,7 +63,7 @@ async def _wait_until(pilot: Any, predicate: Any, label: str, timeout: float = 5
     while time.monotonic() < deadline:
         if predicate():
             return
-        await pilot.pause(0.01)
+        await pilot.pause(POLL_SECONDS)
     raise AssertionError(f"timed out waiting for {label}")
 
 

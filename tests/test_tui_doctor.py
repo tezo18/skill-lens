@@ -36,6 +36,7 @@ from skill_lens.tui.home import HomeScreen
 from skill_lens.tui.json_view import JsonView
 from tests.fixtures.builders import make_skill, symlink
 from tests.fixtures.scenarios import build_scenario
+from tests.fixtures.tui_timing import POLL_SECONDS
 
 runner = CliRunner()
 
@@ -68,7 +69,7 @@ async def _wait_until(pilot: Any, predicate: Any, label: str, timeout: float = 6
     while time.monotonic() < deadline:
         if predicate():
             return
-        await pilot.pause(0.01)
+        await pilot.pause(POLL_SECONDS)
     raise AssertionError(f"timed out waiting for {label}")
 
 

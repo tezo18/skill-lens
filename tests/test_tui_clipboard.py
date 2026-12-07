@@ -71,6 +71,7 @@ from skill_lens.tui.json_view import JsonView
 from skill_lens.tui.why import WhyScreen
 from tests.fixtures.oshelpers import IS_WINDOWS
 from tests.fixtures.scenarios import build_scenario
+from tests.fixtures.tui_timing import POLL_SECONDS
 
 runner = CliRunner()
 
@@ -94,7 +95,7 @@ async def _until(pilot: Any, predicate: Any, label: str, timeout: float = 10.0) 
     while time.monotonic() < deadline:
         if predicate():
             return
-        await pilot.pause(0.01)
+        await pilot.pause(POLL_SECONDS)
     raise AssertionError(f"timed out waiting for {label}")
 
 

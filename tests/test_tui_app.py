@@ -52,6 +52,7 @@ from skill_lens.tui.app import (
 from skill_lens.tui.doctor import DoctorScreen
 from skill_lens.tui.home import HomeScreen
 from tests.fixtures.scenarios import build_scenario
+from tests.fixtures.tui_timing import POLL_SECONDS
 
 
 async def _wait_until(pilot: Pilot[Any], predicate: Any, label: str, timeout: float = 10.0) -> None:
@@ -63,7 +64,7 @@ async def _wait_until(pilot: Pilot[Any], predicate: Any, label: str, timeout: fl
     while not predicate():
         if time.monotonic() >= deadline:
             raise AssertionError(f"timed out waiting for {label}")
-        await pilot.pause(0.01)
+        await pilot.pause(POLL_SECONDS)
 
 
 def test_headless_open_and_quit_returns_zero(
@@ -949,7 +950,7 @@ def test_real_worker_newest_failure_retains_old_snapshot(
             for _ in range(100):
                 if app.controller.current is not None and app.controller.status == "ready":
                     break
-                await pilot.pause(0.01)
+                await pilot.pause(POLL_SECONDS)
             assert app.controller.current is not None
             initial_snap = app.controller.current
 
@@ -958,7 +959,7 @@ def test_real_worker_newest_failure_retains_old_snapshot(
             for _ in range(100):
                 if app.controller.is_failed:
                     break
-                await pilot.pause(0.01)
+                await pilot.pause(POLL_SECONDS)
 
             # Old snapshot retained!
             assert app.controller.current is initial_snap
@@ -1408,7 +1409,7 @@ def _u7_snapshot(home: Path) -> tuple[SessionSnapshot, str]:
 async def _u7_wait(pilot: Pilot[Any], predicate: Any) -> None:
     async with asyncio.timeout(6):
         while not predicate():
-            await pilot.pause(0.01)
+            await pilot.pause(POLL_SECONDS)
 
 
 def test_doctor_app_routes_require_home_focus_and_exact_screen_instance(

@@ -46,6 +46,7 @@ from skill_lens.tui.json_view import JsonView
 from skill_lens.tui.why import WhyScreen
 from tests.fixtures.oshelpers import is_link, make_link, read_link
 from tests.fixtures.scenarios import build_scenario
+from tests.fixtures.tui_timing import POLL_SECONDS
 
 # TUI_DIR resolves dynamically from the imported skill_lens.tui package.
 # This ensures AST source inspection and mutation controls function seamlessly
@@ -886,7 +887,7 @@ def test_synthetic_target_preservation_across_lifecycle(
             for _ in range(300):
                 if predicate():
                     return
-                await pilot.pause(0.01)
+                await pilot.pause(POLL_SECONDS)
             raise AssertionError(f"lifecycle traversal stalled: {label}")
 
         await wait_for(
@@ -1101,7 +1102,7 @@ def test_u6_synthetic_target_preservation_across_agents_compare_refresh_modes(
             for _ in range(500):
                 if predicate():
                     return
-                await pilot.pause(0.01)
+                await pilot.pause(POLL_SECONDS)
             raise AssertionError(f"U6 preservation traversal stalled: {label}")
 
         await wait_for(
@@ -1292,7 +1293,7 @@ def test_u8_synthetic_target_preservation_across_help_navigation_fault_and_quit(
             for _ in range(500):
                 if predicate():
                     return
-                await pilot.pause(0.01)
+                await pilot.pause(POLL_SECONDS)
             raise AssertionError(f"U8 preservation traversal stalled: {label}")
 
         await wait_for(

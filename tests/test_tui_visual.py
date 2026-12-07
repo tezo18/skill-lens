@@ -47,6 +47,7 @@ from skill_lens.tui.theme import (
 from tests.fixtures.builders import make_skill, write_skill
 from tests.fixtures.oshelpers import IS_WINDOWS
 from tests.fixtures.scenarios import build_scenario
+from tests.fixtures.tui_timing import POLL_SECONDS
 
 # ``<`` and ``>`` cannot appear in a Windows file name (D10 (b)); there the same
 # property is checked with a name that is Rich markup syntax itself.
@@ -66,7 +67,7 @@ async def _wait_ready(pilot: Any, app: SkillLensApp) -> None:
         if app.controller.current is not None and app.controller.status == "ready":
             await pilot.pause(0.02)
             return
-        await pilot.pause(0.01)
+        await pilot.pause(POLL_SECONDS)
     raise AssertionError("timed out waiting for the initial capture")
 
 
