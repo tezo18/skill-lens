@@ -76,12 +76,16 @@ def _setup_rich_fixture(home: Path, project: Path) -> dict[str, Any]:
     # 1. Installer lockfile
     lock_path = home / ".agents" / ".skill-lock.json"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path.write_text('{"skills": {"deploy": "1.0", "shared": "2.0"}}', encoding="utf-8")
+    lock_path.write_text(
+        '{"skills": {"deploy": "1.0", "shared": "2.0"}}', encoding="utf-8", newline=""
+    )
 
     # 2. Agent settings with disabled override using actual registry key
     claude_settings = home / ".claude" / "settings.json"
     claude_settings.parent.mkdir(parents=True, exist_ok=True)
-    claude_settings.write_text('{"skillOverrides": {"disabled_copy": false}}', encoding="utf-8")
+    claude_settings.write_text(
+        '{"skillOverrides": {"disabled_copy": false}}', encoding="utf-8", newline=""
+    )
 
     # 3. Project skill with large binary asset (> 1 MiB) and nested text asset
     large_skill_dir = project / ".claude" / "skills" / "large_asset_skill"
@@ -94,14 +98,16 @@ def _setup_rich_fixture(home: Path, project: Path) -> dict[str, Any]:
     large_bin_content = b"\x00\xff\xfe\x01" + (b"BINARY_CHUNK_" * (100 * 1024))
     (large_skill_dir / "assets").mkdir(parents=True, exist_ok=True)
     (large_skill_dir / "assets" / "large.bin").write_bytes(large_bin_content)
-    (large_skill_dir / "assets" / "nested.txt").write_text("nested text file\n", encoding="utf-8")
+    (large_skill_dir / "assets" / "nested.txt").write_text(
+        "nested text file\n", encoding="utf-8", newline=""
+    )
 
     # 4. Global shared library skill and symlink entrypoints (Variant A and Variant B)
     shared_lib_dir = home / ".agents" / "skills" / "shared"
     make_skill(shared_lib_dir, "shared", "Shared library skill.", body="# Shared Library Body\n")
     (shared_lib_dir / "assets").mkdir(parents=True, exist_ok=True)
     (shared_lib_dir / "assets" / "shared_nested.txt").write_text(
-        "global shared nested asset\n", encoding="utf-8"
+        "global shared nested asset\n", encoding="utf-8", newline=""
     )
     (shared_lib_dir / "assets" / "shared.bin").write_bytes(b"\x01\x02\x03\x04")
 
@@ -118,7 +124,7 @@ def _setup_rich_fixture(home: Path, project: Path) -> dict[str, Any]:
     )
     (project_shared / "assets").mkdir(parents=True, exist_ok=True)
     (project_shared / "assets" / "shared_nested.txt").write_text(
-        "project override nested asset differing\n", encoding="utf-8"
+        "project override nested asset differing\n", encoding="utf-8", newline=""
     )
     (project_shared / "assets" / "shared.bin").write_bytes(b"\x05\x06\x07\x08")
 
@@ -129,6 +135,7 @@ def _setup_rich_fixture(home: Path, project: Path) -> dict[str, Any]:
     standalone_file.write_text(
         "---\nname: standalone\ndescription: Standalone file skill.\n---\n# Standalone\n",
         encoding="utf-8",
+        newline="",
     )
 
     # 6. Differing folder name vs frontmatter name with nested metadata
@@ -153,7 +160,7 @@ def _setup_rich_fixture(home: Path, project: Path) -> dict[str, Any]:
         "---\nname: lowercase_skill\ndescription: Lowercase doc.\n---\n# Lowercase\n",
         filename="skill.md",
     )
-    (lowercase_dir / "extra.txt").write_text("extra file\n", encoding="utf-8")
+    (lowercase_dir / "extra.txt").write_text("extra file\n", encoding="utf-8", newline="")
 
     # 8. Malformed frontmatter skill
     malformed_dir = home / ".claude" / "skills" / "malformed_skill"
