@@ -106,7 +106,13 @@ skill-lens doctor --fail-on error
   the Windows version of `/etc/codex/skills`.
 - **Terminals.** Windows Terminal shows the full-screen interface best and
   supports clipboard copy (OSC 52). An older console window may draw it less
-  well and ignore the copy.
+  well and ignore the copy. Git Bash (mintty) opens the full-screen interface
+  when it gives programs a real Windows console, as current Git for Windows
+  does. When it does not (an older Git for Windows, or `MSYS=disable_pcon`),
+  it is treated like a pipe: `skill-lens tui` stops with "The terminal UI
+  requires an interactive terminal." and bare `skill-lens` prints help. Run it
+  from Windows Terminal, PowerShell or `cmd` instead, or as
+  `winpty skill-lens`.
 - **A file locked by another program** is reported as "permission denied",
   the same as a file you are not allowed to read.
 - **OneDrive.** Skill Lens reads every file in a skill to fingerprint it. In a
