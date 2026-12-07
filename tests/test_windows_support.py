@@ -14,13 +14,20 @@ import stat
 import sys
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from skill_lens import cli
 from skill_lens.core import oscompat, paths
 from skill_lens.core.config import codex_path_disabled
-from skill_lens.core.hasher import IncompleteTreeError, hash_path, iter_files
+from skill_lens.core.hasher import (
+    IncompleteTreeError,
+    hash_file,
+    hash_path,
+    hash_path_bounded,
+    iter_files,
+)
 from skill_lens.core.parser import canonicalize
 from skill_lens.core.resolver import _lexical_display
 from skill_lens.models.parsing import CanonicalStatus
@@ -33,6 +40,7 @@ from tests.fixtures.oshelpers import (
     IS_WINDOWS,
     deny_read,
     is_link,
+    make_folder_link,
     make_link,
     restore_read,
     running_as_root,
@@ -206,6 +214,28 @@ def test_self_pointing_folder_link_inside_a_skill_makes_the_tree_incomplete(
     with pytest.raises(IncompleteTreeError) as info:
         hash_path(skill)
     assert info.value.reason == "io"
+
+
+@pytest.mark.parametrize("maker", [make_link, make_folder_link], ids=["link", "folder_link"])
+def test_an_unresolvable_folder_link_read_as_a_file_gives_the_link_reason(
+    tmp_path: Path, maker: Any
+) -> None:
+    """``os.walk`` lists a broken or self-pointing directory symlink as a file.
+
+    Reading it as a file then fails. macOS/Linux say "not found" (broken) or
+    "too many levels of links" (self-pointing); Windows says "access denied"
+    for both (measured with junctions; CI showed the same for real directory
+    symlinks). Every platform must report the link's own reason.
+    """
+    broken = maker(tmp_path / "gone", tmp_path / "broken")
+    selfish = maker(tmp_path / "selfish", tmp_path / "selfish")
+    for link, reason in ((broken, "disappeared"), (selfish, "io")):
+        with pytest.raises(IncompleteTreeError) as info:
+            hash_file(link)
+        assert (info.value.reason, info.value.path) == (reason, link)
+        with pytest.raises(IncompleteTreeError) as info:
+            hash_path_bounded(link, max_bytes=1024)
+        assert (info.value.reason, info.value.path) == (reason, link)
 
 
 def test_the_walk_start_may_itself_be_a_folder_link(tmp_path: Path) -> None:
@@ -618,6 +648,67 @@ def test_unresolvable_link_reason_maps_every_error(monkeypatch: pytest.MonkeyPat
     ):
         monkeypatch.setattr(oscompat.os, "stat", raising(error))
         assert oscompat.unresolvable_link_reason("x") == reason
+
+
+_READ_ERRORS = (
+    (PermissionError(13, "denied"), "denied"),
+    (FileNotFoundError(2, "gone"), "disappeared"),
+    (OSError(5, "input/output error"), "io"),
+)
+
+
+def _fake_os(monkeypatch: pytest.MonkeyPatch, lstat: Any, stat_: Any) -> None:
+    """Give ``oscompat`` its own ``lstat`` and ``stat`` (the real ``os`` stays intact)."""
+    monkeypatch.setattr(oscompat, "os", SimpleNamespace(lstat=lstat, stat=stat_))
+
+
+def _answer(result: object) -> Any:
+    """A fake ``stat``/``lstat`` that raises ``result`` if it is an error, else returns it."""
+
+    def fake(path: object) -> object:
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+    return fake
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_read_error_reason_off_windows_is_the_old_mapping(
+    monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    never = _answer(AssertionError("the path must not be looked at off Windows"))
+    _fake_os(monkeypatch, never, never)
+    for error, reason in _READ_ERRORS:
+        assert oscompat.read_error_reason(error, "x", platform) == reason
+
+
+def test_read_error_reason_on_windows_asks_an_unresolvable_link(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    denied = PermissionError(13, "access denied")
+    for link_stat in (
+        _fake_stat(stat.S_IFLNK | 0o777),
+        _fake_stat(stat.S_IFDIR | 0o777, tag=oscompat.IO_REPARSE_TAG_MOUNT_POINT),
+    ):
+        for stat_result, reason in (
+            (FileNotFoundError(2, "gone"), "disappeared"),
+            (OSError(22, "cannot resolve the name"), "io"),
+            (PermissionError(13, "denied"), "denied"),
+            (_fake_stat(stat.S_IFDIR | 0o777), "denied"),
+        ):
+            _fake_os(monkeypatch, _answer(link_stat), _answer(stat_result))
+            assert oscompat.read_error_reason(denied, "x", "win32") == reason
+
+    # A plain file, or one whose link state cannot be read, stays "denied".
+    gone = _answer(FileNotFoundError(2, "gone"))
+    _fake_os(monkeypatch, _answer(_fake_stat(stat.S_IFREG | 0o644)), gone)
+    assert oscompat.read_error_reason(denied, "x", "win32") == "denied"
+    _fake_os(monkeypatch, gone, gone)
+    assert oscompat.read_error_reason(denied, "x", "win32") == "denied"
+    # The other errors keep their mapping on Windows too.
+    for error, reason in _READ_ERRORS[1:]:
+        assert oscompat.read_error_reason(error, "x", "win32") == reason
 
 
 def test_prune_junctions_windows_branch_on_plain_folders(

@@ -118,6 +118,37 @@ def unresolvable_link_reason(path: str | os.PathLike[str]) -> str | None:
     return None
 
 
+def read_error_reason(
+    err: OSError, path: str | os.PathLike[str], platform: str = sys.platform
+) -> str:
+    """The incomplete-tree reason for an error raised while reading ``path`` as a file.
+
+    ``denied`` for :class:`PermissionError`, ``disappeared`` for
+    :class:`FileNotFoundError`, ``io`` for anything else -- exactly the
+    mapping macOS/Linux have always used.
+
+    Windows adds one case. A *directory symlink* that cannot be resolved
+    (broken, or pointing at itself) is not a folder to :func:`os.walk`, so it
+    is listed as a file. Opening it as a file then fails with "access denied"
+    whatever is wrong with it, where macOS/Linux report "not found" or "too
+    many levels of links". For such a link the reason comes from
+    :func:`unresolvable_link_reason` instead, so the tree is reported
+    incomplete for the same reason on every platform.
+    """
+    if isinstance(err, PermissionError):
+        if platform == "win32":
+            try:
+                link = is_link_stat(os.lstat(path), platform)
+            except (OSError, ValueError):
+                link = False
+            if link:
+                return unresolvable_link_reason(path) or "denied"
+        return "denied"
+    if isinstance(err, FileNotFoundError):
+        return "disappeared"
+    return "io"
+
+
 def prune_junctions(
     dirpath: str | os.PathLike[str], dirnames: list[str], platform: str = sys.platform
 ) -> list[str]:
@@ -303,6 +334,7 @@ __all__ = [
     "link_cycle_key",
     "prepare_streams",
     "prune_junctions",
+    "read_error_reason",
     "root_applies_to_platform",
     "strip_extended_prefix",
     "system_root_folder",
