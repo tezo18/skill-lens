@@ -14,7 +14,13 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures import farm
-from tests.fixtures.oshelpers import IS_WINDOWS, is_link, is_unreadable_mode, read_link
+from tests.fixtures.oshelpers import (
+    IS_WINDOWS,
+    is_link,
+    is_unreadable_mode,
+    read_link,
+    tree_entries,
+)
 from tests.fixtures.scenarios import SCENARIO_NAMES, build_scenario, teardown_scenario
 
 GOLDEN_DIR = Path(__file__).parent / "fixtures" / "golden"
@@ -37,7 +43,7 @@ def test_scenario_builds_without_error(name: str, mock_home: Path) -> None:
 def test_scenario_never_escapes_mock_home(name: str, mock_home: Path) -> None:
     build_scenario(name, mock_home)
     teardown_scenario(name, mock_home)
-    for path in mock_home.rglob("*"):
+    for path in tree_entries(mock_home):
         assert str(path).startswith(str(mock_home))
 
 

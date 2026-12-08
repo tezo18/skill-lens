@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from skill_lens.core import oscompat
 from skill_lens.core.parser import find_skill_document
 from skill_lens.registry.loader import load_registry
 from tests.fixtures.oshelpers import is_link
@@ -24,7 +25,15 @@ def _candidate_roots(home: Path) -> list[Path]:
     registry declares (e.g. ``~/.omp/agent``). Project roots are already covered
     by the ``skills`` directories beneath the fixture's project tree.
     """
-    roots = {p for p in home.rglob("skills") if p.is_dir() and not is_link(p)}
+    # ``oscompat.walk`` is ``os.walk`` (which never descends a directory
+    # symlink) that also skips Windows junctions. ``Path.rglob`` descends
+    # junctions on Python 3.11, so a junction loop in a fixture never ends.
+    roots: set[Path] = set()
+    for dirpath, dirnames, _filenames in oscompat.walk(home):
+        for name in dirnames:
+            candidate = Path(dirpath) / name
+            if name == "skills" and not is_link(candidate):
+                roots.add(candidate)
     for agent in load_registry().values():
         for root in agent.roots:
             if root.is_project or root.is_absolute:

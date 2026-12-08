@@ -136,6 +136,21 @@ def read_link(path: str | os.PathLike[str]) -> str:
     return oscompat.strip_extended_prefix(os.readlink(path))
 
 
+def tree_entries(root: Path) -> list[Path]:
+    """Every entry under ``root``, like ``root.rglob("*")``, never inside a folder link.
+
+    ``rglob`` does not descend a directory symlink, but on Python 3.11 it does
+    descend a Windows junction, the folder link the tests fall back to without
+    the symlink privilege, so a junction loop or a broken junction makes it
+    fail. This walk lists each link once and does not enter it, on every
+    platform and Python version.
+    """
+    entries: list[Path] = []
+    for dirpath, dirnames, filenames in oscompat.walk(root):
+        entries.extend(Path(dirpath) / name for name in (*dirnames, *filenames))
+    return entries
+
+
 _CAN_SYMLINK: list[bool] = []
 
 

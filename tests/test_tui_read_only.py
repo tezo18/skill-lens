@@ -44,7 +44,7 @@ from skill_lens.tui.help import HelpScreen
 from skill_lens.tui.home import HomeScreen
 from skill_lens.tui.json_view import JsonView
 from skill_lens.tui.why import WhyScreen
-from tests.fixtures.oshelpers import is_link, make_link, read_link
+from tests.fixtures.oshelpers import is_link, make_link, read_link, tree_entries
 from tests.fixtures.scenarios import build_scenario
 from tests.fixtures.tui_timing import POLL_SECONDS
 
@@ -808,7 +808,7 @@ def test_package_discovery_detects_nested_subdirectories(tmp_path: Path) -> None
 def _snapshot_tree_state(root: Path) -> dict[str, tuple[bytes, int, str | None]]:
     """Capture relative path -> (content_bytes, st_mode, symlink_target)."""
     snapshot: dict[str, tuple[bytes, int, str | None]] = {}
-    for entry in root.rglob("*"):
+    for entry in tree_entries(root):
         rel = str(entry.relative_to(root))
         if is_link(entry):
             target = read_link(entry)
