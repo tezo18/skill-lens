@@ -704,3 +704,102 @@ was added. The proof is the per-OS coverage figure in CI, which is still open
 - The coordinator is now Opus 5.5: the user switched the session model. The
   critics were Fable 5.2 at high effort. The implementer was Opus 5.5 at
   medium effort.
+
+### First CI run and fixes (2026-12-08)
+
+The branch was first merged with upstream `main` (`b340210`, "chore: ignore
+tool scratch directories"): a merge commit, no conflict, because the branch
+is already public.
+
+CI run 47207285262 on `66c774e`: macOS and Ubuntu green on 3.11-3.14, both
+packaging jobs green (Windows included). The Windows test jobs failed. Each
+cause was reproduced on this PC before it was fixed.
+
+- **CRLF in a snapshot fixture (all Windows versions, 1 test).**
+  `test_snapshot_reports_match_live_reports` compares captured bytes with
+  `b"nested text file\n"`, but its fixture wrote the file with
+  `write_text` in text mode, which writes CRLF on Windows. The test needs a
+  file symlink, so it is skipped here and ran only on the runner. Reproduced
+  by standing a copy in for the file symlink: the CI message before the fix,
+  a pass after. The fixture now writes with `newline=""`, as the shared
+  builders do. Not a `.gitattributes` or `core.autocrlf` problem: the file
+  is written at run time.
+- **Broken or self-pointing directory symlink inside a skill (all Windows
+  versions, 2 tests).** The runner may create real symlinks, so the test
+  helper made a directory symlink there, not a junction. `os.walk` cannot
+  tell that such a link is a folder and lists it as a file (on every
+  platform). Reading it as a file then fails: macOS/Linux say "not found" or
+  "too many levels of links"; Windows says "access denied" for both, so the
+  reason was `denied` instead of `disappeared` / `io`. Measured here with
+  junctions: opening a broken or self-pointing junction as a file raises
+  `PermissionError` (errno 13), while `os.stat` raises `FileNotFoundError`
+  (WinError 2) and `OSError` (WinError 1921) for them.
+  New `oscompat.read_error_reason` keeps the old mapping and, on Windows only,
+  asks `unresolvable_link_reason` when a `PermissionError` comes from a link.
+  The hasher's four file-read mappings use it. Tests: a pure test of both
+  branches on every platform, and a test that reads a broken and a
+  self-pointing folder link as a file through `hash_file` and
+  `hash_path_bounded` (a real symlink on POSIX and on the runner, a junction
+  here). Mutation: with the Windows branch switched off, 3 tests fail.
+  This PC cannot create a real symlink (no privilege, Developer Mode off), so
+  the symlink side is proved by the next CI run.
+- **Full-screen app tests timing out on Windows with Python 3.11 and 3.12
+  (about 310 tests).** Not a product fault. Before 3.13, Windows'
+  `time.monotonic()` (the asyncio clock) moves in 15.6 ms steps; 3.13 switched
+  to a 0.1 µs clock. asyncio runs a timer due within one step at once, so the
+  tests' `pilot.pause(0.01)` polling hardly slept (4210 polls in 19 s). The
+  busy main thread starved the capture worker thread of the interpreter lock
+  after each file-system call: one capture took 17-20 s instead of 0.4 s
+  (0.6 s with a 0.2 ms lock switch interval, or with a 20 ms pause). The
+  polling loops that wait for background work now pause
+  `tests/fixtures/tui_timing.POLL_SECONDS` = max(10 ms, two clock steps):
+  10 ms as before on macOS, Linux and Windows 3.13+, about 31 ms on Windows
+  3.11/3.12. Time limits and assertions are unchanged.
+- **Animated scrolls (found by the 3.11 run after that fix).** `end` and
+  `home` scroll with Textual's 1 s animation. A key press sometimes returns
+  before it ends (measured on 3.11: 0.04 s, offset 8 of 75 after a further
+  50 ms; on 3.13 the press returned after 1.06 s at the end). Two tests then
+  failed on 3.11, one every time and one under load. The tests that assert an
+  exact end or top position after `end` / `home` now wait for it with their
+  own wait helper instead of a fixed pause; the assertions are unchanged.
+
+- **More timing races and a 3.11 junction walk (found by full local runs
+  on 3.11 and 3.12).**
+  - The Doctor scroll test read the offset while the `end` animation was
+    still moving it (3.11 "assert 0 > 0", 3.12 "assert 16 == 14"); it now
+    waits for the end first. A Home status test read the status before
+    Home's after-refresh update ran under load; it now waits for it. The
+    two Help "restores scroll" tests now let the screen's report worker
+    land before setting a position the report would reset.
+  - `Path.rglob` on Python 3.11 descends a Windows junction (3.12+ does
+    not), so with this PC's junction fallback a junction loop or a broken
+    junction made six fixture walks fail (WinError 1921 / 3). The fixture
+    discovery walk and a new `tree_entries` helper use `oscompat.walk`
+    instead. CI's runner makes real symlinks, which `rglob` never enters,
+    so CI did not see this. On macOS/Linux the lists are unchanged.
+
+Git Bash note (README, Terminals). Measured with Git for Windows' mintty
+3.8.1: by default it gives programs a real Windows console, and the
+full-screen app starts. With `MSYS=disable_pcon` (as in older versions)
+stdin and stdout are pipes: `skill-lens tui` stops with "The terminal UI
+requires an interactive terminal." (exit 2) and the bare command prints
+help (exit 0). `winpty` gives the program a real console again and the app
+starts.
+
+Gates on this PC after the fixes (`GITHUB_ACTIONS=true CI=true`, uv-managed
+CPython, `uv.lock` synced):
+
+| Python | `pytest --cov=skill_lens` | Coverage |
+|---|---|---|
+| 3.11.18 | 1695 passed, 27 skipped, 0 failed | 90.42% |
+| 3.12.16 | 1695 passed, 27 skipped, 0 failed | 90.41% |
+| 3.13.18 | 1695 passed, 27 skipped, 0 failed | 90.32% |
+
+The 27 skips are the D10 list above (23 x (a), 4 x (b)) on every version.
+`mypy` (also with `--platform linux` and `--platform darwin`), `ruff check .`
+and `ruff format --check .` are clean. The only product change is
+`oscompat.read_error_reason` and its use in `hasher.py`; off Windows it
+returns exactly the old mapping without looking at the path (pinned by a
+test with `stat`/`lstat` that fail if called). Its Windows-only lines run on
+every operating system through the platform parameter. CI must still show
+the real-symlink side (Acceptance 4).
