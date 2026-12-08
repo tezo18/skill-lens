@@ -514,7 +514,13 @@ def test_mounted_closed_and_stale_callbacks_do_not_update_widgets(
         async with app.run_test() as pilot:
             await pilot.pause()
             status_widget = app.query_one("#status-text", Static)
-            # Worker was stubbed, status is "Scanning skills..."
+            # Worker was stubbed, status is "Scanning skills..." (Home sets it
+            # after its first refresh, which may come after the pause).
+            await _wait_until(
+                pilot,
+                lambda: "Scanning skills..." in str(status_widget.content),
+                "loading status",
+            )
             assert "Scanning skills..." in str(status_widget.content)
 
             # 1. Close controller while app is mounted

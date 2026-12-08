@@ -942,6 +942,10 @@ def test_doctor_detail_and_json_scroll_survive_refresh_then_reset_on_removal(
                 assert isinstance(screen, DoctorScreen)
                 detail = screen.query_one("#doctor-detail-scroll", VerticalScroll)
                 assert app.focused is detail
+                # ``end`` scrolls with an animation that may still be running.
+                await _wait_until(
+                    pilot, lambda: detail.scroll_offset.y == detail.max_scroll_y, "detail end"
+                )
                 detail_offset = detail.scroll_offset.y
                 assert detail_offset > 0 and detail.max_scroll_y > 0
 
@@ -952,6 +956,9 @@ def test_doctor_detail_and_json_scroll_survive_refresh_then_reset_on_removal(
                 await pilot.press("J", "end")
                 await pilot.pause()
                 view = screen.query_one("#doctor-json", JsonView)
+                await _wait_until(
+                    pilot, lambda: view.scroll_offset.y == view.max_scroll_y, "JSON end"
+                )
                 json_offset = view.scroll_offset.y
                 assert json_offset > 0
                 app._update_ui()
@@ -976,7 +983,11 @@ def test_doctor_detail_and_json_scroll_survive_refresh_then_reset_on_removal(
                 assert screen.selected_finding == long_finding
                 assert detail.scroll_offset.y == detail_offset
 
-                await pilot.press("J", "end", "r")
+                await pilot.press("J", "end")
+                await _wait_until(
+                    pilot, lambda: view.scroll_offset.y == view.max_scroll_y, "JSON end"
+                )
+                await pilot.press("r")
                 await _wait_until(
                     pilot,
                     lambda: (
