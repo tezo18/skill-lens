@@ -21,6 +21,7 @@ import pytest
 from skill_lens import cli
 from skill_lens.core import oscompat, paths
 from skill_lens.core.config import codex_path_disabled
+from skill_lens.core.discovery import DiscoveredEntry, RootHit
 from skill_lens.core.hasher import (
     IncompleteTreeError,
     hash_file,
@@ -29,7 +30,13 @@ from skill_lens.core.hasher import (
     iter_files,
 )
 from skill_lens.core.parser import canonicalize
-from skill_lens.core.resolver import _lexical_display
+from skill_lens.core.resolver import (
+    Candidate,
+    _absolute_root_text,
+    _lexical_display,
+    _winner_label,
+)
+from skill_lens.models.enums import Scope
 from skill_lens.models.parsing import CanonicalStatus
 from skill_lens.registry import REGISTRY_DIR
 from skill_lens.registry.loader import load_agent_file, roots_for_platform
@@ -416,6 +423,84 @@ def test_system_root_folder_unpatched() -> None:
     assert built == Path("E:\\Data", "OpenAI", "Codex", "skills")
     default = folder("%ProgramData%/OpenAI/Codex/skills", {})
     assert default == Path("C:\\ProgramData", "OpenAI", "Codex", "skills")
+
+
+# --- D2/D5: the system root as shown in a reason -----------------------------------------
+
+# A ``ProgramData`` value no POSIX folder spells this way, so a wrong split shows up.
+_WIN_PROGRAM_DATA = "D:\\Data"
+
+
+def _built_program_data_root() -> str:
+    """The folder ``%ProgramData%/OpenAI/Codex/skills`` names, as native text."""
+    return str(Path(_WIN_PROGRAM_DATA, "OpenAI", "Codex", "skills"))
+
+
+def test_absolute_root_text_names_the_real_folder() -> None:
+    """The Windows template renders as the folder discovery actually searched."""
+    template = "%ProgramData%/OpenAI/Codex/skills"
+    assert _absolute_root_text(template, {"ProgramData": _WIN_PROGRAM_DATA}) == (
+        _built_program_data_root()
+    )
+    assert _absolute_root_text(template, {}) == str(
+        Path("C:\\ProgramData", "OpenAI", "Codex", "skills")
+    )
+
+
+def test_absolute_root_text_leaves_other_roots_as_written() -> None:
+    """A POSIX system root and a home-relative root stay byte-identical to the registry text."""
+    env = {"ProgramData": _WIN_PROGRAM_DATA}
+    assert _absolute_root_text("/etc/codex/skills", env) == "/etc/codex/skills"
+    assert _absolute_root_text("/etc/codex/skills", {}) == "/etc/codex/skills"
+    assert _absolute_root_text(".codex/skills", env) == ".codex/skills"
+
+
+def _system_root_candidate(root_id: str, entrypoint: str) -> Candidate:
+    """The smallest candidate :func:`_winner_label` reads: its winning root id."""
+    entry = DiscoveredEntry(
+        entrypoint_path=entrypoint,
+        name="demo",
+        is_file=False,
+        is_symlink=False,
+        canonical=None,
+        parse=None,
+        content_hash=None,
+        hits=(),
+    )
+    hit = RootHit(
+        agent_id="codex",
+        root_id=root_id,
+        rank=75,
+        rule_id="codex_global_skills",
+        evidence="documented",
+        scope=Scope.SYSTEM,
+        entrypoint_path=entrypoint,
+        is_file=False,
+    )
+    return Candidate(entry=entry, hit=hit, searched=True, overridden=False)
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_winner_label_never_shows_the_windows_template(
+    platform: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The "Suppressed by the higher-priority copy in ..." reason names a real folder.
+
+    The agent is loaded per platform, so both system roots are exercised on every
+    operating system. On the POSIX side this asserts the old text byte for byte.
+    """
+    monkeypatch.setenv("ProgramData", _WIN_PROGRAM_DATA)
+    codex = load_agent_file(REGISTRY_DIR / "codex.toml", platform)
+    system = next(root for root in codex.roots if root.is_absolute)
+    if platform == "win32":
+        entrypoint = str(Path(_built_program_data_root(), "demo"))
+        expected = f"the absolute root {_built_program_data_root()}"
+    else:
+        entrypoint = "/etc/codex/skills/demo"
+        expected = "the absolute root /etc/codex/skills"
+    label = _winner_label(codex, _system_root_candidate(system.id, entrypoint))
+    assert label == expected
+    assert "%ProgramData%" not in label
 
 
 # --- D7: consoles and streams ----------------------------------------------------------------

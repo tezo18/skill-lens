@@ -641,6 +641,44 @@ were fixed in one commit on top of the branch, with these changes:
   - the packaging mock also covers the `pip` fallback;
   - the TUI markup test name is `[x]y` on Windows;
   - three skips that already existed were relabelled with D10 (b) reasons.
+- **Codex config with a byte-order mark, on every platform (review follow-up 3,
+  2026-12-10).** `core/config.py:216` decodes a Codex `config.toml` with
+  `utf-8-sig`, so on macOS and Linux a file whose first three bytes are
+  `EF BB BF` now parses instead of being reported `malformed`.
+  - The frozen text forbids this read literally: "Not allowed: any change to
+    macOS/Linux output, exit codes, JSON shapes", and the pull-request
+    description says macOS/Linux behaviour is unchanged.
+  - Kept, by the owner's decision of 2026-12-10: the bytes after the mark are the
+    same TOML document, so the same file should get the same answer on all three
+    platforms. Refusing it only on macOS and Linux is the parity problem, not the
+    goal.
+  - Effect on macOS/Linux: exactly one input class changes — a Codex
+    `config.toml` carrying a byte-order mark. It moves from
+    "Malformed codex config" (and its "configuration confidence is unknown" note)
+    to being read. No file without a mark, and no output that was already valid,
+    changes at all.
+  - Recorded only: no product code and no test changed for this item.
+- **D5 root display: the resolver reason now names the real folder (review
+  follow-up 1, 2026-12-10).** The frozen D5 bullet says that wherever a root's
+  path is shown — naming "the resolver's `absolute root ...` reason at
+  `resolver.py` ~L510`" — "the registry text is shown as written, so Windows
+  users read `%ProgramData%/OpenAI/Codex/skills`". The owner accepted the review
+  finding that this is wrong for that one site:
+  - A `why` reason is read as a location ("Suppressed by the higher-priority
+    copy in the absolute root …"), and on Windows the template names a folder that
+    does not exist. D2 requires a path outside home in the operating system's own
+    form, and D3 keeps real paths real.
+  - `resolver._winner_label` now expands a `%ProgramData%` template through the
+    existing pure helper `oscompat.system_root_folder`, via a new pure helper
+    `resolver._absolute_root_text(path_text, environ)`. No new enum, base,
+    registry field or TOML entry.
+  - Left as written, by the same owner decision: `tui/agents.py:84` prints
+    `Path template: {root.path}`, which is labelled a template listing, and the
+    `agents` table and JSON, which show only root counts.
+  - macOS/Linux are byte-identical: the load-time filter drops every
+    `%ProgramData%` root, so the new branch never runs, and
+    `_absolute_root_text("/etc/codex/skills", …)` returns the text unchanged
+    (pinned by a test on every platform).
 
 ### Windows-only lines and coverage off Windows (D10)
 
@@ -656,10 +694,11 @@ through its platform parameter or a patched helper:
 | `paths.py` 135 | `test_display_passes_its_own_output_through_on_windows` |
 | `render.py` 67-69 | `test_make_console_windows_branch_on_every_platform` |
 | `oscompat.unreadable_cause` (Windows text) | `test_unreadable_cause_wording_per_platform` |
+| `resolver._absolute_root_text` expansion branch (added by review follow-up 1) | `test_absolute_root_text_names_the_real_folder` and `test_winner_label_never_shows_the_windows_template[win32]`, both with an injected or patched `ProgramData` |
 
 No line is known to be unreachable off Windows, and no `# pragma: no cover`
-was added. The proof is the per-OS coverage figure in CI, which is still open
-(Acceptance 4).
+was added. The proof is the per-OS coverage figure in CI, now closed by
+run 47952952064 (Acceptance 4, see "Second CI run").
 
 ### Windows skip list (this PC: Windows 11, Python 3.13, no symlink right)
 
@@ -679,10 +718,10 @@ was added. The proof is the per-OS coverage figure in CI, which is still open
 | 1 | Met on Windows 11 / Python 3.13: four gates clean, coverage >= 90%, six Codex roots on every platform. |
 | 2 | Met: every skip has a D10 reason (list above). |
 | 3 | Met: no change under `tests/fixtures/snapshots/` or `tests/fixtures/golden/`. |
-| 4 | **Open**: CI green on ubuntu, macOS and Windows has not run yet. |
+| 4 | **Met**: CI run 47952952064 on head `04f45d0` (2026-12-08) is green on ubuntu, macOS and Windows for Python 3.11-3.14, plus the packaging job on ubuntu and Windows. Windows 1718 passed / 4 skipped at 90.92% coverage, macOS 1714 / 8 at 91.03%, ubuntu 1714 / 8 at 90.96%. The Windows run skipped *fewer* tests than macOS/Linux, so the real-symlink side ran there. |
 | 5 | Met: see the mutation record above; no survivors. |
 | 6 | Met, by the coordinator (receipt below). |
-| 7 | **Open** as a CI result. The coordinator's local smoke lanes passed (receipt below). |
+| 7 | **Met** as a CI result: the packaging job built, installed and ran the wheel on Windows in that same run. The coordinator's local smoke lanes also passed (receipt below). |
 
 **Acceptance 6 receipt (coordinator, manual, Windows 11, Python 3.13).**
 
@@ -802,4 +841,189 @@ and `ruff format --check .` are clean. The only product change is
 returns exactly the old mapping without looking at the path (pinned by a
 test with `stat`/`lstat` that fail if called). Its Windows-only lines run on
 every operating system through the platform parameter. CI must still show
-the real-symlink side (Acceptance 4).
+the real-symlink side (Acceptance 4). *(Closed by the next run: see "Second CI
+run".)*
+
+### Second CI run and review follow-ups
+
+Appended 2026-12-10 as the implementation record of the accepted PR #26 review
+findings. Nothing above the freeze line changed. Two entries were added to the
+existing "Deviations from the frozen text" section, and three earlier statements
+in the record were amended — rather than only appended to — because they say
+something that is no longer true: the "still open (Acceptance 4)" note in the
+D10 coverage section, the closing sentence of "First CI run and fixes", and
+acceptance rows 4 and 7.
+
+#### Second CI run (2026-12-08, head `04f45d0`)
+
+CI run 47952952064 is green on ubuntu, macOS and Windows for Python 3.11-3.14,
+plus the packaging job on ubuntu and Windows.
+
+| OS | Result | Coverage |
+|---|---|---|
+| Windows | 1718 passed, 4 skipped | 90.92% |
+| macOS | 1714 passed, 8 skipped | 91.03% |
+| ubuntu | 1714 passed, 8 skipped | 90.96% |
+
+This closes Acceptance 4 (and Acceptance 7's CI half). The Windows run skips
+fewer tests than macOS/Linux, so the real-symlink cases the development PC
+cannot create ran there.
+
+The commits after that run are the review follow-ups recorded in this section,
+and they are re-proved by the next CI run rather than by this one.
+
+#### Plan step 7a: the path-string audit (2026-12-10)
+
+Every string comparison, dictionary key and sort key built from a path in
+`skill_lens/`, checked for case and separator sensitivity on Windows. One row
+per construct. Verdicts: `windows-safe` (correct as written there),
+`already handled` (a Windows branch built for this), `fixed` (changed here),
+`nothing found` (not a path construct), and `not fixed, reported` for the one
+real Windows gap whose only fix would move macOS/Linux output — the brief for
+this change forbids that, so it goes to the owner instead.
+
+| Location | Construct | Verdict | Why |
+|---|---|---|---|
+| `core/hasher.py:60-63` | `_is_ignored`: `part in _IGNORED_DIRS`, `name in _IGNORED_FILES`, `name.startswith("._")` | windows-safe | Matched against `Path.parts` components, never a separator-split string; `.git` and `.DS_Store` are written by their own tools in that spelling. |
+| `core/hasher.py:82` | `d not in _IGNORED_DIRS` inside the walk's `dirnames` filter | windows-safe | Same name-level comparison; the Windows-only junction prune runs after it. |
+| `core/hasher.py:82,111` | `sorted(...)` and the fingerprint's sort key `p.as_posix()` | windows-safe | `as_posix()` gives one separator spelling on Windows, so keys never mix `\` and `/`. Case is ordinal, but NTFS cannot hold two names differing only by case, so the order is still unique. |
+| `core/hasher.py:192,303` | `relative.as_posix()` as a hash input (`format_directory_entry`) | windows-safe | D3 keeps relative paths in POSIX form; one tree fingerprints identically on every platform. |
+| `core/oscompat.py:98-100` | `link_cycle_key` adds `ntpath.normcase(ntpath.abspath(path))` for a zero Windows file id | already handled | D4's cycle key folds case and separators before joining; pinned by `test_link_cycle_key_adds_the_path_only_for_a_zero_windows_file_id`. |
+| `core/oscompat.py:231` | `is_display_form`: `path == "~" or path.startswith("~/")` | already handled | Windows-only pass-through of `paths.display` output. A drive-relative spelling such as `~\x` is not recognised and is rewritten by `Path` — cosmetic, recorded under the not-adopted suggestions. |
+| `core/oscompat.py:256-259` | `root_applies_to_platform`: `path_text.startswith("/")` / `startswith("%ProgramData%")` | windows-safe | Read on registry *template* text, which this repository writes with `/`. Pinned by `test_root_platform_filter` and by the TOML itself. |
+| `core/oscompat.py:271-275` | `system_root_folder`: `path_text[len(prefix):].split("/")` | windows-safe | Same template contract. A `\`-spelled rest would collapse to one component, so the `/` spelling stays a registry authoring rule, not a runtime risk. |
+| `core/config.py:529-538` | `_windows_codex_key`: `ntpath.normcase`, `rstrip("\\")`, `endswith("\\skill.md")` | already handled | D6's fold: case and separators normalised before the trailing document name is dropped. |
+| `core/config.py:554-558` | `codex_path_disabled` Windows branch: a `set` of folded keys, `in` membership | already handled | Folder and document match each other in either direction, in any case or separator spelling (measured). |
+| `core/config.py:561-575` | the POSIX branch's `endswith("/SKILL.md")`, `rsplit("/SKILL.md", 1)`, exact `.get(c)` | already handled | Byte-exact by design (a POSIX file name may hold a backslash); pinned by a backslash-in-a-folder-name test. |
+| `core/config.py:793-804` | building `codex_paths_map`: `os.path.normpath`, `os.path.join(norm, "SKILL.md")`, `norm.endswith("/SKILL.md")` | windows-safe | On Windows `os.path` is `ntpath`, so `endswith("/SKILL.md")` is always false (measured) and the extra key written is `…\SKILL.md\SKILL.md`. Harmless: the `norm` key itself already folds to the folder, so both directions match; the junk key only matches a folder literally named `SKILL.md`; and the map never reaches any output. |
+| `core/config.py:787` | `os.path.isabs(p_str)` on a configured path | windows-safe | Windows answers true for a drive-less `/etc/x`, which then matches nothing real. Such an entry is inert, not misread. |
+| `core/config.py:346` | `effect.lower()` | nothing found | A JSON permission effect (`allow`/`deny`/`ask`), not a path. |
+| `core/config.py:664-675` | `_resolve_config_path` → `str(path.resolve(strict=True))` | already handled | Case and separators come back normalised from the volume, and 8.3 names expand. |
+| `core/resolver.py:281-286` | `best: dict[str, RootHit]` keyed by `hit.entrypoint_path`, exact string | windows-safe | Every key is produced by one discovery pass from one root spelling, so two spellings of one folder cannot both appear. |
+| `core/resolver.py:700-711` | `_sort_resolutions`: `seen` set on `(entrypoint_path, state)` and a sort key ending in `entrypoint_path` | windows-safe | Same single-pass source. The sort is ordinal rather than case-folded, which only affects display order, and NTFS cannot hold two names differing only by case. |
+| `core/resolver.py:719` | `labels.get(resolution.installation.entrypoint_path)` | windows-safe | The label map is built from the same pass, keyed the same way. |
+| `core/resolver.py:728-740` | `_lexical_display_windows`: `ntpath.normcase` on both sides, separators rstripped, `PureWindowsPath(...).as_posix()` tail | already handled | D2's rule, pinned by `test_lexical_display_windows_ignores_case_and_separators`. |
+| `core/resolver.py:743-766` | the POSIX `_lexical_display`: exact `startswith` prefix collapse and the `/private` alias rule | already handled | Deliberately byte-exact off Windows; pinned by `test_lexical_display_posix_keeps_a_backslash_in_a_folder_name`. |
+| `core/resolver.py:532` | `candidate.canonical_key == _UNREADABLE_CANONICAL` | nothing found | Compares the sentinel `"unreadable"`, not a path. |
+| `core/resolver.py:512` | `_winner_label`: `f"the absolute root {root.path}"` | **fixed** | Showed the raw `%ProgramData%` template as if it were a folder. Now expanded by `_absolute_root_text`; see the follow-up note below. |
+| `core/resolver.py:867-868` | `ur.path in display_paths` and `display_paths[ur.path]` | windows-safe | An exact-string map built at `snapshot.py:179` from these same `UnreadableRoot.path` values, with two lexical fallbacks. |
+| `core/discovery.py:401-407` | `_directories_for_root`: `system_root_folder(root.path, os.environ)`, `home / root.path`, `root.path.startswith(".config/")` | windows-safe | The template is joined with `Path`, so Windows gets native separators; the `.config/` test reads registry text, not a filesystem path. |
+| `tests/conftest.py:41-61` | the D9 protected-root guard `_is_protected_text`, which decides when a real system folder must be refused | already handled | Case and separators are normalised on Windows, so it refuses `\etc\codex`, `/etc/codex/skills` and the resolved `ProgramData\OpenAI\Codex`; the POSIX branch is unchanged. Pinned by `test_protected_root_guard_windows_rule` and `test_protected_root_guard_posix_rule`, both run on every platform. |
+| `core/discovery.py:437` | `_has_exact_skill_md`: `"SKILL.md" in os.listdir(directory)` | already handled | The literal-name rule is deliberate and identical on every platform: it is what stops a case-insensitive volume (APFS here, NTFS there) from passing off `skill.md` as a qualified document. |
+| `core/discovery.py:599-617,685-689,765-772` | `child.name == "SKILL.md"`, `child.suffix.lower() == ".md"` | already handled | The extension is already folded; the literal document name follows the rule above, so Windows behaves as macOS does. |
+| `core/discovery.py:747` | `root.id.startswith("pi_") or root.rule_id.startswith("pi_")` | nothing found | Registry identifiers, not filesystem paths. |
+| `core/discovery.py:795-798` | `d.startswith(".")` and `d != "node_modules"` | windows-safe | A layout filter, applied from the same text on every platform. |
+| `core/discovery.py:1049-1051` | `built.get(copy_key)` with `copy_key = item.canonical.resolved_path or f"@{item.entrypoint}"` | windows-safe | `resolved_path` comes from `canonicalize`, so the volume's own spelling and case key the cache. |
+| `core/discovery.py:1201-1206` | `_merge_entries` keyed by `entry.canonical_path or f"@{entry.entrypoint_path}"` | windows-safe | Same: `os.path.realpath` on Windows returns the canonical case and the long name, so mixed-case spellings of one folder merge. |
+| `core/discovery.py:168-181` | `variant_labels`: `by_hash` keyed by content hash, `labels` keyed by canonical path | windows-safe | Hash keys are opaque; the copy key is the resolved path from one pass. |
+| `core/scanner.py:176-186` | `canonical = entry.canonical_path or entry.entrypoint_path` then `labels.get(canonical)` | windows-safe | Both sides read the same resolved string from the same entry. |
+| `core/scanner.py:200` | `skills.sort(key=lambda s: (_SCOPE_ORDER.get(s.scope, 9), s.name))` | windows-safe | The tie-breaker is the skill *name*, never a path, so no separator or case rule is involved. |
+| `core/scanner.py:225-232` | the `unreadable` tuples built from `root.path` | windows-safe | Order comes from discovery, and `UnreadableRoot.path` is the already-expanded folder (checked, correct). |
+| `core/snapshot.py:312-313` | `captured_files[canonical_key(entry)]` | windows-safe | The same resolved key the scanner uses. |
+| `core/snapshot.py:362` | `relative_path=rel.as_posix()` | windows-safe | D3: relative values stay POSIX-form on every platform. |
+| `core/snapshot.py:405-420` | `Path(entry.parse.source_path).relative_to(entry.entrypoint_path)`, then `rel_key in files_by_rel` | already handled | `relative_to` is lexical, and a miss is not a failure: the code falls back to `os.path.samefile`, which compares by file identity on every platform. |
+| `core/snapshot.py:525` | `display_paths != dp2` (dict equality as a "changed while scanning" check) | windows-safe | Both maps are built the same way from the same index, so no case or separator drift; a real change still differs. |
+| `core/diff.py:169` | `files[relative.as_posix()] = collected` | windows-safe | One key form for both sides of the comparison, and `iter_files` produced it. |
+| `core/diff.py:386` | `raw_lines[i + 1].startswith("\\")` | nothing found | The `\ No newline at end of file` marker in a unified diff, not a path. |
+| `core/paths.py:79-81` | `_resolved(cand).relative_to(_resolved(sandbox))` | windows-safe | Both sides resolved, and `relative_to` on a Windows path ignores case and separator style — measured here with `PureWindowsPath`, the lexical class `WindowsPath` inherits that comparison from. |
+| `core/paths.py:120-148` | `display()`: `candidate.relative_to(root)` over the as-written and resolved forms, then `f"~/{relative.as_posix()}"` | already handled | D2, plus `is_display_form` passing its own output through on Windows. |
+| `core/paths.py:160` | `same_location`: `Path(left).resolve() == Path(right).resolve()` | windows-safe | Identity decided by the resolved location, so case and separators cannot split it. |
+| `core/search.py:243-246` | `folded.startswith(needle)` and `needle in folded` | windows-safe | Skill names casefolded for search relevance; no separator is involved and the fold is the intended behaviour everywhere. |
+| `core/parser.py:69-72` | `entrypoint / filename` then `candidate.is_file()` over `("SKILL.md", "skill.md")` | already handled | The lookup is the operating system's, so a case-insensitive volume answers for both spellings on macOS and Windows alike. |
+| `core/parser.py:120` | `p.name.lower() in _SKILL_FILENAMES` | windows-safe | Already case-folded. |
+| `core/parser.py:375` | the canonicalize `visited` set (`(dev, ino)`, or `(dev, ino, normcase(path))`) | already handled | D4's cycle key. |
+| `core/doctor.py:425-429` | `seen: set[tuple[str, str]]` on `(agent_id, root_id)` | nothing found | Registry identifiers. |
+| `core/doctor.py:501` | `_under`: `Path(path_str).relative_to(parent_str)` | windows-safe | `WindowsPath` comparison ignores case and separator style, which is what Windows wants here. |
+| `cli.py:253,281` | `cand.relative_to(base)`, `cwd.resolve().relative_to(sandbox.resolve())` | windows-safe | Both sides resolved first; same `WindowsPath` tolerance. |
+| `registry/loader.py:49` | `is_absolute`: `path.startswith("/")` or `startswith(PROGRAM_DATA_PREFIX)` | already handled | D5's rule, decided from template text. |
+| `registry/loader.py:142,150` | `sorted(registry_dir.glob("*.toml"))`, `sorted(... key=lambda agent: agent.id)` | windows-safe | File names and ids are ours; the sort is for load order only. |
+| `registry/loader.py:73` | `root.id == root_id` | nothing found | An identifier lookup. |
+| `render.py:114,514` | `SCOPE_LABEL.get(skill.scope, ...)` | nothing found | Enum-keyed dictionaries. |
+| `tui/doctor.py:105-118` | reverse display lookup `display_path == path`, then `candidate == entry_path or snapshot_same_location(...)` | already handled | Keeps every match on purpose so the ambiguity stays visible, and falls back to location identity. |
+| `tui/why.py:1393`, `tui/diff.py:127-133`, `tui/clipboard.py:56` | button ids, unified-diff markers, `$TMUX`/`$TERM` | nothing found | Not path comparisons. |
+| `tui/agents.py:84` | `f"Path template: {root.path}"` | already handled | Labelled as a template listing; left as written by owner decision. |
+| `core/hasher.py:82` / `_IGNORED_FILES` | Windows' Explorer metadata `Thumbs.db` is not in the ignored set, where macOS' `.DS_Store` is | **not fixed, reported** | Adding it would change macOS/Linux fingerprints for any folder holding a file named `Thumbs.db`, which the frozen text forbids. Reported to the owner as a follow-up rather than fixed here. |
+
+Two things came out of the sweep that are worth stating plainly:
+
+- The only construct that was actually wrong for a Windows user was
+  `resolver.py:512`, and it is fixed below.
+- `Thumbs.db` is the one genuine Windows asymmetry found. It is a fingerprint
+  input, not a comparison, and the fix is not free on macOS/Linux, so it is
+  reported instead of changed.
+
+#### Review follow-up 1: the resolver names the real folder (2026-12-10)
+
+- `skill_lens/core/resolver.py`: a new pure helper `_absolute_root_text(path_text,
+  environ)` sits just above `_winner_label`. It returns the text unchanged unless
+  it starts with `%ProgramData%`, and otherwise `str(system_root_folder(path_text,
+  environ))` — the same helper `discovery.py:401` uses to build the folder, so the
+  reason and the search can never disagree.
+- `_winner_label` calls it with `os.environ`, read at call time (no module-level
+  expansion).
+- Tests, in `tests/test_windows_support.py`, all of which run on macOS:
+  - `test_absolute_root_text_names_the_real_folder` — `ProgramData` set to
+    `D:\Data`, and no `ProgramData` variable at all;
+  - `test_absolute_root_text_leaves_other_roots_as_written` — the POSIX root
+    `/etc/codex/skills` with and without the variable, plus a home-relative root;
+  - `test_winner_label_never_shows_the_windows_template[linux|win32]` — the same
+    agent loaded for each platform, so the wiring through `_winner_label` is
+    pinned and the macOS/Linux text is asserted byte for byte.
+- Mutation: with the expansion switched off (the prefix test made impossible to
+  match), 2 tests fail — `test_absolute_root_text_names_the_real_folder` and
+  `test_winner_label_never_shows_the_windows_template[win32]` — and the two
+  unchanged-text tests still pass, which is the point: they must not depend on
+  the expansion. The file was restored and `git status` shows the product files
+  changed only as described.
+- Known limit, same class as the rest of the display layer: the label is built at
+  answer time from the live `ProgramData`, so replaying a captured session on a
+  machine where that variable changed shows the new folder. Absolute roots are
+  live-only and never scanned under a sandbox, so this cannot affect a
+  deterministic run.
+
+#### Review follow-up 5: the CI packaging gate's negative control (2026-12-10)
+
+`tests/test_phase5_gate.py::test_ci_packaging_guard_rejects_a_fixed_runner_and_a_powershell_default`
+mutates the loaded workflow twice, leaving the other two assertions true each
+time:
+
+- `runs-on` set to the literal `ubuntu-latest` → the guard raises
+  `AssertionError` naming `runs-on`;
+- `defaults.run.shell` set to `pwsh` → it raises `AssertionError` naming the
+  default shell.
+
+The two assertions needed messages for the control to name the failing one, so
+they now carry them. `test_ci_matrix_guard_rejects_a_matrix_without_windows` is
+unchanged, and `.github/workflows/ci.yml` was not touched.
+
+That the control is not vacuous was itself checked, by deleting each guard
+assertion and running the file (22 tests, restored byte for byte afterwards):
+
+| Mutation | Result |
+|---|---|
+| `runs-on` assertion removed from the guard | the control fails — `DID NOT RAISE AssertionError` at its `runs-on` leg |
+| `defaults.run.shell` assertion removed | the control fails — `DID NOT RAISE AssertionError` at its shell leg |
+
+#### Review suggestions considered and not adopted (2026-12-10)
+
+Recorded so the next reader knows they were weighed, not missed.
+
+- `core/hasher.py:79-109` — a junction error is dropped when a walk error also
+  exists. Not adopted: the tree is still reported incomplete, so there is no
+  false clean verdict, and the change would only alter which path and reason are
+  named, on Windows only, where this machine cannot verify it.
+- `core/oscompat.py` `is_display_form` — a drive-relative path literally spelled
+  `~/x` is passed through. Not adopted: cosmetic and practically unreachable.
+- `tests/test_windows_support.py:649` — patches the real `os` module instead of
+  the file's `_fake_os` helper. Not adopted: a Windows-only test that cannot be
+  run or verified here.
+- `tests/test_windows_behaviour.py:418-421` — recovers a function through
+  `__closure__` reflection. Not adopted: the same reason.
+- `scripts/smoke_wheel.py` — `encoding="utf-8", errors="replace"` repeated at
+  about 20 call sites. Not adopted: cosmetic, and a helper would touch every call
+  site of a script that runs in the packaging lanes.
+- About 20 `platform == "win32"` checks across `oscompat.py`, `config.py`,
+  `resolver.py`, `loader.py`, `cli.py`, `render.py` and `smoke_wheel.py`. Not
+  adopted: the platform parameter is deliberate, because the plan requires
+  Windows-only lines to be driven on every operating system, and centralising it
+  is a refactor with regression risk on a merge-ready pull request.

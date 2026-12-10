@@ -195,9 +195,46 @@ def test_ci_packaging_checks_run_on_windows_too() -> None:
     assert {"ubuntu-latest", "windows-latest"} <= systems, (
         f"the packaging job must run on Linux and Windows; found {sorted(systems)}"
     )
-    assert job["runs-on"] == "${{ matrix.os }}"
+    assert job["runs-on"] == "${{ matrix.os }}", (
+        f"the packaging job must run on each matrix OS; found runs-on {job['runs-on']!r}"
+    )
     # The steps are bash scripts (``$(ls dist/*.whl)``); Windows needs it said.
-    assert job["defaults"]["run"]["shell"] == "bash"
+    assert job["defaults"]["run"]["shell"] == "bash", (
+        f"the packaging steps are bash scripts; found default shell "
+        f"{job['defaults']['run']['shell']!r}"
+    )
+
+
+def test_ci_packaging_guard_rejects_a_fixed_runner_and_a_powershell_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Negative control for the packaging guard's other two assertions.
+
+    :func:`test_ci_matrix_guard_rejects_a_matrix_without_windows` breaks the
+    matrix, so the guard fails at its *first* assertion and the ``runs-on`` and
+    shell assertions are never shown to be able to fail. Each mutation here
+    leaves the other two assertions true, so the raised error names the one that
+    broke.
+    """
+    original = _ci_workflow
+
+    def fixed_runner() -> dict:
+        workflow = copy.deepcopy(original())
+        workflow["jobs"]["packaging"]["runs-on"] = "ubuntu-latest"
+        return workflow
+
+    def pwsh_default() -> dict:
+        workflow = copy.deepcopy(original())
+        workflow["jobs"]["packaging"]["defaults"]["run"]["shell"] = "pwsh"
+        return workflow
+
+    monkeypatch.setattr("tests.test_phase5_gate._ci_workflow", fixed_runner)
+    with pytest.raises(AssertionError, match="runs-on"):
+        test_ci_packaging_checks_run_on_windows_too()
+
+    monkeypatch.setattr("tests.test_phase5_gate._ci_workflow", pwsh_default)
+    with pytest.raises(AssertionError, match="default shell"):
+        test_ci_packaging_checks_run_on_windows_too()
 
 
 def test_ci_matrix_guard_rejects_a_matrix_without_windows(

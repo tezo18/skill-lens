@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import ntpath
+import os
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -36,6 +37,7 @@ from skill_lens.core.discovery import (
     discover,
     labels_for_entries,
 )
+from skill_lens.core.oscompat import PROGRAM_DATA_PREFIX, system_root_folder
 from skill_lens.core.snapshot_models import FrozenDiscoveryIndex
 from skill_lens.models.enums import (
     Collision,
@@ -503,13 +505,26 @@ def _installation(candidate: Candidate) -> SkillInstallation:
     )
 
 
+def _absolute_root_text(path_text: str, environ: Mapping[str, str]) -> str:
+    """The real folder a registry system root names, as display text.
+
+    ``%ProgramData%/...`` is expanded the same way discovery expands it, so a
+    reason never names a folder that does not exist (D2: a path outside home is
+    shown in the operating system's own form). ``/etc/...`` and every other root
+    text are returned exactly as the registry wrote them.
+    """
+    if not path_text.startswith(PROGRAM_DATA_PREFIX):
+        return path_text
+    return str(system_root_folder(path_text, environ))
+
+
 def _winner_label(agent: AgentDefinition, winner: Candidate) -> str:
     """A short, human label for the root that won."""
     root = agent.root_by_id(winner.hit.root_id)
     if root is None:
         return f"the {winner.hit.root_id} root"
     if root.is_absolute:
-        return f"the absolute root {root.path}"
+        return f"the absolute root {_absolute_root_text(root.path, os.environ)}"
     if root.is_project:
         return f"the project root {root.path}"
     if root.base == RootBase.XDG_CONFIG_HOME:
